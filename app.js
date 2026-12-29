@@ -117,6 +117,42 @@ async function renderUserProfile(username) {
   const isMe = profile.id === appState.currentUser.id;
   const pinnedRepos = repos.filter((r) => (profile.pinned_repo_ids || []).includes(r.id));
 
+  // Calculate personal repo quota & storage usage if viewing own profile
+  let quotaHtml = "";
+  if (isMe) {
+    const repoIds = repos.map((r) => r.id);
+    let totalBytes = 0;
+    if (repoIds.length > 0) {
+      const { data: myFiles } = await sb.from("repo_files").select("content").in("repo_id", repoIds);
+      for (const f of myFiles || []) {
+        totalBytes += new Blob([f.content || ""]).size;
+      }
+    }
+
+    const repoPct = Math.min(100, Math.round((repos.length / 25) * 100));
+    const maxBytes = 25 * 50 * 512 * 1024; // Theoretical account ceiling
+    const usedKB = (totalBytes / 1024).toFixed(1);
+    const barColor = repoPct >= 90 ? "#cf222e" : repoPct >= 70 ? "#d97706" : "#1f883d";
+
+    quotaHtml = `
+      <div class="gh-card">
+        <div class="gh-card-header">
+          <span>💾 Account Storage &amp; Quota</span>
+          <span class="gh-muted" style="font-size:12px;">${usedKB} KB code stored</span>
+        </div>
+        <div class="gh-card-body">
+          <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:6px;">
+            <span>Repositories used: <strong>${repos.length} / 25</strong> (${repoPct}%)</span>
+            <span class="gh-muted">Limits: 50 files/repo • 512 KB/file</span>
+          </div>
+          <div style="width:100%; height:8px; background:var(--border-muted); border-radius:999px; overflow:hidden;">
+            <div style="width:${repoPct}%; height:100%; background:${barColor}; transition:width 0.3s;"></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   document.getElementById("workspace").innerHTML = `
     <div class="gh-profile-header">
       <div class="gh-avatar">${username[0].toUpperCase()}</div>
@@ -136,15 +172,17 @@ async function renderUserProfile(username) {
       </div>
     </div>
 
+    ${quotaHtml}
+
     ${renderContributionHeatmap(userCommits || [], userIssues || [])}
 
     ${
       pinnedRepos.length > 0
-        ? `<h3 style="margin:14px 0 8px;">📌 Pinned Repositories</h3><div class="gh-grid-2" style="margin-bottom:18px;">${pinnedRepos.map(renderRepoCard).join("")}</div>`
+        ? `<h3 style="margin:14px 0 8px;">Pinned Repositories</h3><div class="gh-grid-2" style="margin-bottom:18px;">${pinnedRepos.map(renderRepoCard).join("")}</div>`
         : ""
     }
 
-    <h3 style="margin:14px 0 8px;">📘 All Repositories (${repos.length})</h3>
+    <h3 style="margin:14px 0 8px;">All Repositories (${repos.length})</h3>
     <div class="gh-grid-2">${repos.map(renderRepoCard).join("")}</div>
   `;
 }
