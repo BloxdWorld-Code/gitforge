@@ -14,6 +14,8 @@ async function handleRoute() {
   if (hash.startsWith("repos/")) {
     const parts = hash.split("/");
     if (parts[1] && parts[2]) {
+      activeFile = null;
+      isEditingFile = false;
       await openRepoBySlug(parts[1], parts[2]);
       return;
     }
@@ -23,6 +25,9 @@ async function handleRoute() {
   if (hash.startsWith("users/")) {
     const username = hash.split("/")[1];
     if (username) {
+      appState.currentRepo = null;
+      activeFile = null;
+      isEditingFile = false;
       await renderUserProfile(username);
       return;
     }
@@ -30,11 +35,19 @@ async function handleRoute() {
 
   // Default Route: Home Feed
   appState.currentRepo = null;
+  activeFile = null;
+  isEditingFile = false;
   renderWelcomeDashboard();
+}
+
+function goHome() {
+  navigateTo("");
 }
 
 function switchTab(tab) {
   appState.currentTab = tab;
+  activeFile = null;
+  isEditingFile = false;
   renderRepoView();
 }
 
@@ -50,7 +63,11 @@ function renderRepoCard(r) {
           </div>
           <span class="gh-badge">${r.is_public ? "Public" : "Private"}</span>
         </div>
-        ${r.forked_from_slug ? `<div class="gh-muted" style="font-size:11px; margin-top:2px;">Forked from <a href="#repos/${r.forked_from_slug}">${r.forked_from_slug}</a></div>` : ""}
+        ${
+          r.forked_from_slug
+            ? `<div class="gh-muted" style="font-size:11px; margin-top:2px;">Forked from <a href="#repos/${r.forked_from_slug}">${r.forked_from_slug}</a></div>`
+            : ""
+        }
         <p class="gh-muted" style="margin:10px 0 14px;">${r.description || "No description provided."}</p>
       </div>
       <div class="gh-muted" style="font-size:12px; display:flex; align-items:center; gap:14px;">
@@ -64,7 +81,7 @@ function renderRepoCard(r) {
 function renderWelcomeDashboard() {
   document.title = "GitForge — Dashboard";
   document.getElementById("workspace").innerHTML = `
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:8px;">
       <h2 style="font-size:18px; font-weight:600;">Home</h2>
       <a href="#users/${appState.currentProfile.username}" class="gh-btn gh-btn-sm">View your profile (@${appState.currentProfile.username})</a>
     </div>
@@ -98,7 +115,7 @@ async function renderUserProfile(username) {
     <div class="gh-profile-header">
       <div class="gh-avatar">${username[0].toUpperCase()}</div>
       <div>
-        <h1 style="font-size:22px; font-weight:700; color:#fff;">@${username}</h1>
+        <h1 style="font-size:22px; font-weight:700;">@${username}</h1>
         <p class="gh-muted" style="margin:4px 0 8px;">${profile.bio || "Building on GitForge"}</p>
         <div class="gh-muted" style="font-size:12px;">
           📘 <strong>${repos.length}</strong> repositories &nbsp;•&nbsp; ⭐ <strong>${totalStars}</strong> total stars
@@ -115,14 +132,16 @@ async function renderUserProfile(username) {
 
 async function renderRepoView() {
   const repo = appState.currentRepo;
+  if (!repo) return;
   document.title = `${repo.owner_username}/${repo.name} — GitForge`;
   const isOwner = appState.currentUser.id === repo.owner_id;
 
-  const [{ data: files }, { data: issues }, { data: prs }, { data: commits }] = await Promise.all([
+  const [{ data: files }, { data: issues }, { data: prs }, { data: commits }, { data: myStar }] = await Promise.all([
     sb.from("repo_files").select("*").eq("repo_id", repo.id).order("path"),
     sb.from("issues").select("*").eq("repo_id", repo.id).order("created_at", { ascending: false }),
     sb.from("pull_requests").select("*").eq("target_repo_id", repo.id).order("created_at", { ascending: false }),
-    sb.from("commits").select("*").eq("repo_id", repo.id).order("created_at", { ascending: false })
+    sb.from("commits").select("*").eq("repo_id", repo.id).order("created_at", { ascending: false }),
+    sb.from("repo_stars").select("repo_id").eq("repo_id", repo.id).eq("user_id", appState.currentUser.id).maybeSingle()
   ]);
 
   const safeFiles = files || [];
@@ -145,15 +164,21 @@ async function renderRepoView() {
           <div class="gh-repo-title">
             📘 <a href="#users/${repo.owner_username}">${repo.owner_username}</a>
             <span>/</span>
-            <a href="#repos/${repo.owner_username}/${repo.name}"><strong>${repo.name}</strong></a>
+            <a href="#repos/${repo.owner_username}/${repo.name}" onclick="closeFileView()"><strong>${repo.name}</strong></a>
             <span class="gh-badge">${repo.is_public ? "Public" : "Private"}</span>
           </div>
-          ${repo.forked_from_slug ? `<div class="gh-muted" style="font-size:12px; margin-top:2px;">forked from <a href="#repos/${repo.forked_from_slug}">${repo.forked_from_slug}</a></div>` : ""}
+          ${
+            repo.forked_from_slug
+              ? `<div class="gh-muted" style="font-size:12px; margin-top:2px;">forked from <a href="#repos/${repo.forked_from_slug}">${repo.forked_from_slug}</a></div>`
+              : ""
+          }
           <p class="gh-muted" style="margin-top:6px;">${repo.description || ""}</p>
         </div>
 
-        <div style="display:flex; gap:8px;">
-          <button onclick="starRepo()" class="gh-btn gh-btn-sm">⭐ Star (${repo.stars_count || 0})</button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button onclick="toggleStarRepo()" class="gh-btn gh-btn-sm">
+            ${myStar ? "★ Starred" : "☆ Star"} (${repo.stars_count || 0})
+          </button>
           <button onclick="forkRepo()" class="gh-btn gh-btn-sm">🍴 Fork</button>
           ${isOwner ? `<button onclick="deleteRepo()" class="gh-btn gh-btn-danger gh-btn-sm">Delete</button>` : ""}
         </div>
