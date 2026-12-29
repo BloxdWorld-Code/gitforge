@@ -1,110 +1,144 @@
-function renderCodeTab(files, isOwner) {
-  const readme = files.find((f) => f.path.toLowerCase() === "readme.md");
-
-  return `
-    ${
-      isOwner
-        ? `<div class="flex gap-2 mb-4">
-            <input id="new-file-name" placeholder="src/index.js" class="bg-[#0d1117] border border-[#30363d] rounded-md px-3 py-1.5 text-sm text-white flex-1" />
-            <button onclick="createNewFile()" class="bg-[#238636] hover:bg-[#2ea043] text-white px-4 py-1.5 rounded-md text-sm font-semibold">+ Create File</button>
-          </div>`
-        : ""
-    }
-
-    <div class="space-y-4 mb-6">
-      ${files
-        .map(
-          (f) => `
-        <div class="border border-[#30363d] rounded-md overflow-hidden">
-          <div class="bg-[#161b22] px-4 py-2 border-b border-[#30363d] flex flex-wrap justify-between items-center gap-2 text-xs font-mono">
-            <span class="text-white font-semibold">📄 ${f.path}</span>
-            ${
-              isOwner
-                ? `<div class="flex items-center gap-2">
-                    <input id="msg-${f.id}" placeholder="Commit message..." class="bg-[#0d1117] border border-[#30363d] px-2 py-1 rounded text-xs text-white" />
-                    <button onclick="commitFile('${f.id}', '${f.path}')" class="bg-[#238636] hover:bg-[#2ea043] text-white px-2.5 py-1 rounded font-sans font-semibold">Commit</button>
-                    <button onclick="deleteFile('${f.id}', '${f.path}')" class="text-red-400 hover:underline font-sans">Delete</button>
-                  </div>`
-                : '<span class="text-gray-500">Read-only</span>'
-            }
-          </div>
-          <textarea id="code-${f.id}" ${isOwner ? "" : "readonly"} rows="8" class="w-full bg-[#0d1117] p-4 font-mono text-sm text-gray-200 focus:outline-none">${f.content}</textarea>
-        </div>`
-        )
-        .join("")}
-    </div>
-
-    ${
-      readme
-        ? `<div class="border border-[#30363d] rounded-md overflow-hidden">
-            <div class="bg-[#161b22] px-4 py-2 border-b border-[#30363d] text-xs font-semibold text-white">📖 README.md Preview</div>
-            <div class="p-6 bg-[#0d1117] markdown-body text-sm">${marked.parse(readme.content || "")}</div>
-          </div>`
-        : ""
-    }
-  `;
+async function loadAllRepos() {
+  const { data, error } = await sb.from("repos").select("*").order("created_at", { ascending: false });
+  if (error) console.error("Error loading repos:", error);
+  appState.allRepos = data || [];
+  renderSidebarRepos(appState.allRepos);
 }
 
-function renderCommitsTab(commits) {
-  return `
-    <div class="border border-[#30363d] rounded-md divide-y divide-[#30363d]">
-      ${commits
-        .map(
-          (c) => `
-        <div class="p-3 bg-[#0d1117] flex justify-between items-center text-sm">
-          <div>
-            <div class="font-semibold text-white">${c.message}</div>
-            <div class="text-xs text-gray-400">@${c.author_email.split("@")[0]} modified <code class="text-blue-400">${c.file_path}</code></div>
-          </div>
-          <span class="text-xs font-mono bg-[#161b22] border border-[#30363d] px-2 py-1 rounded text-gray-400">${c.id.slice(0, 7)}</span>
-        </div>`
-        )
-        .join("")}
-    </div>
-  `;
+function filterRepos() {
+  const q = document.getElementById("search-input").value.toLowerCase();
+  const filtered = appState.allRepos.filter(
+    (r) => r.name.toLowerCase().includes(q) || r.owner_username.toLowerCase().includes(q)
+  );
+  renderSidebarRepos(filtered);
 }
 
-async function createNewFile() {
-  const path = document.getElementById("new-file-name").value.trim();
-  if (!path) return;
-  const { error } = await sb.from("repo_files").insert({
-    repo_id: appState.currentRepo.id,
-    path,
-    content: "// New file created on GitForge\n"
+function renderSidebarRepos(repos) {
+  const list = document.getElementById("repo-sidebar-list");
+  if (repos.length === 0) {
+    list.innerHTML = `<li class="gh-muted" style="padding:6px;">No repositories yet.</li>`;
+    return;
+  }
+  list.innerHTML = repos
+    .map(
+      (r) => `
+      <li>
+        <button onclick="openRepoById('${r.id}')">
+          <span>${r.owner_username}/<strong style="color:#fff;">${r.name}</strong></span>
+          <span>${r.is_public ? "" : "🔒"}</span>
+        </button>
+      </li>`
+    )
+    .join("");
+}
+
+async function createRepo() {
+  const btn = document.getElementById("create-repo-btn");
+  const rawName = document.getElementById("new-repo-name").value.trim();
+  const name = rawName.replace(/[^a-zA-Z0-9._-]/g, "-");
+  const description = document.getElementById("new-repo-desc").value.trim();
+  const is_public = document.getElementById("new-repo-public").checked;
+
+  if (!name) return alert("Please enter a repository name.");
+  if (!appState.currentUser || !appState.currentProfile) return alert("Please wait until signed in.");
+
+  btn.disabled = true;
+  btn.textContent = "Creating...";
+
+  const { data: repo, error } = await sb
+    .from("repos")
+    .insert({
+      owner_id: appState.currentUser.id,
+      owner_username: appState.currentProfile.username,
+      name,
+      description,
+      is_public
+    })
+    .select()
+    .single();
+
+  btn.disabled = false;
+  btn.textContent = "Create repository";
+
+  if (error) {
+    alert("Could not create repo: " + error.message);
+    return;
+  }
+
+  await sb.from("repo_files").insert({
+    repo_id: repo.id,
+    path: "README.md",
+    content: `# ${name}\n\n${description || "Welcome to my GitForge repository!"}`
   });
-  if (error) return alert(error.message);
 
   await sb.from("commits").insert({
-    repo_id: appState.currentRepo.id,
-    author_email: appState.currentUser.email,
-    message: `Create ${path}`,
-    file_path: path
+    repo_id: repo.id,
+    author_username: appState.currentProfile.username,
+    message: "Initial commit",
+    file_path: "README.md"
   });
+
+  document.getElementById("new-repo-name").value = "";
+  document.getElementById("new-repo-desc").value = "";
+  await loadAllRepos();
+  openRepoById(repo.id);
+}
+
+async function openRepoById(repoId) {
+  const { data: repo, error } = await sb.from("repos").select("*").eq("id", repoId).single();
+  if (error || !repo) return alert("Could not open repository.");
+  appState.currentRepo = repo;
   renderRepoView();
 }
 
-async function commitFile(fileId, path) {
-  const content = document.getElementById(`code-${fileId}`).value;
-  const message = document.getElementById(`msg-${fileId}`).value.trim() || `Update ${path}`;
-
-  await sb.from("repo_files").update({ content, updated_at: new Date() }).eq("id", fileId);
-  await sb.from("commits").insert({
-    repo_id: appState.currentRepo.id,
-    author_email: appState.currentUser.email,
-    message,
-    file_path: path
-  });
+async function starRepo() {
+  const newStars = (appState.currentRepo.stars_count || 0) + 1;
+  await sb.from("repos").update({ stars_count: newStars }).eq("id", appState.currentRepo.id);
+  appState.currentRepo.stars_count = newStars;
+  await loadAllRepos();
   renderRepoView();
 }
 
-async function deleteFile(fileId, path) {
-  if (!confirm(`Delete ${path}?`)) return;
-  await sb.from("repo_files").delete().eq("id", fileId);
+async function forkRepo() {
+  const source = appState.currentRepo;
+  const forkName = `${source.name}-fork`;
+  const { data: forked, error } = await sb
+    .from("repos")
+    .insert({
+      owner_id: appState.currentUser.id,
+      owner_username: appState.currentProfile.username,
+      name: forkName,
+      description: source.description,
+      is_public: true,
+      forked_from_id: source.id,
+      forked_from_slug: `${source.owner_username}/${source.name}`
+    })
+    .select()
+    .single();
+
+  if (error) return alert("Fork failed: " + error.message);
+
+  const { data: sourceFiles } = await sb.from("repo_files").select("*").eq("repo_id", source.id);
+  if (sourceFiles && sourceFiles.length > 0) {
+    await sb.from("repo_files").insert(
+      sourceFiles.map((f) => ({ repo_id: forked.id, path: f.path, content: f.content }))
+    );
+  }
+
   await sb.from("commits").insert({
-    repo_id: appState.currentRepo.id,
-    author_email: appState.currentUser.email,
-    message: `Delete ${path}`,
-    file_path: path
+    repo_id: forked.id,
+    author_username: appState.currentProfile.username,
+    message: `Forked from ${source.owner_username}/${source.name}`,
+    file_path: "*"
   });
-  renderRepoView();
+
+  await loadAllRepos();
+  openRepoById(forked.id);
+}
+
+async function deleteRepo() {
+  if (!confirm(`Delete ${appState.currentRepo.name} permanently?`)) return;
+  await sb.from("repos").delete().eq("id", appState.currentRepo.id);
+  await loadAllRepos();
+  goHome();
 }
