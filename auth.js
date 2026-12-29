@@ -36,12 +36,13 @@ sb.auth.onAuthStateChange(async (_event, session) => {
 
   if (appState.currentUser) {
     appState.currentProfile = await ensureProfile(appState.currentUser);
+    const uname = appState.currentProfile.username;
     document.getElementById("nav-user").innerHTML = `
-      <span style="font-weight:600; color:#fff;">@${appState.currentProfile.username}</span>
+      <a href="#users/${uname}" class="gh-user-pill">@${uname}</a>
       <button onclick="sb.auth.signOut()" class="gh-btn gh-btn-sm">Sign out</button>
     `;
     await loadAllRepos();
-    renderWelcomeDashboard();
+    handleRoute();
   }
 });
 
