@@ -23,10 +23,12 @@ function renderSidebarRepos(repos) {
     .map(
       (r) => `
       <li>
-        <button onclick="openRepoById('${r.id}')">
-          <span>${r.owner_username}/<strong style="color:#fff;">${r.name}</strong></span>
+        <a href="#repos/${r.owner_username}/${r.name}">
+          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+            📘 ${r.owner_username}/<strong>${r.name}</strong>
+          </span>
           <span>${r.is_public ? "" : "🔒"}</span>
-        </button>
+        </a>
       </li>`
     )
     .join("");
@@ -81,12 +83,23 @@ async function createRepo() {
   document.getElementById("new-repo-name").value = "";
   document.getElementById("new-repo-desc").value = "";
   await loadAllRepos();
-  openRepoById(repo.id);
+  navigateTo(`repos/${repo.owner_username}/${repo.name}`);
 }
 
-async function openRepoById(repoId) {
-  const { data: repo, error } = await sb.from("repos").select("*").eq("id", repoId).single();
-  if (error || !repo) return alert("Could not open repository.");
+async function openRepoBySlug(username, repoName) {
+  const { data: repo, error } = await sb
+    .from("repos")
+    .select("*")
+    .eq("owner_username", username)
+    .eq("name", repoName)
+    .single();
+
+  if (error || !repo) {
+    document.getElementById("workspace").innerHTML = `
+      <div class="gh-card"><div class="gh-card-body"><h2>404 — Repository not found</h2><p class="gh-muted">Could not find <code>${username}/${repoName}</code>.</p></div></div>
+    `;
+    return;
+  }
   appState.currentRepo = repo;
   renderRepoView();
 }
@@ -133,12 +146,12 @@ async function forkRepo() {
   });
 
   await loadAllRepos();
-  openRepoById(forked.id);
+  navigateTo(`repos/${forked.owner_username}/${forked.name}`);
 }
 
 async function deleteRepo() {
   if (!confirm(`Delete ${appState.currentRepo.name} permanently?`)) return;
   await sb.from("repos").delete().eq("id", appState.currentRepo.id);
   await loadAllRepos();
-  goHome();
+  navigateTo("");
 }
