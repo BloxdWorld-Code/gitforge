@@ -1,66 +1,64 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GitForge — Where Code Lives</title>
- 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <title>GitForge</title>
   <link rel="stylesheet" href="styles.css" />
+  <link id="prism-theme" rel="stylesheet" href="https://jsdelivr.net" />
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://jsdelivr.net"></script>
 </head>
-
 <body>
-  <!-- GitHub-Style Top Header -->
   <header class="gh-header">
     <div class="gh-header-left">
       <button onclick="navigateTo('')" class="gh-brand" title="GitForge Home">
-        <!-- Custom GitForge Anvil inside a White Circle SVG -->
-        <svg height="30" width="30" viewBox="0 0 32 32" fill="none" xmlns="http://w3.org">
-          <circle cx="16" cy="16" r="15" fill="#ffffff" />
-          <!-- Anvil Horn & Face -->
-          <path d="M6 12.5H11V11H24.5V13.8C24.5 14.9 23.6 15.8 22.5 15.8H20.5L21.5 19.5H23.5V22H9.5V19.5H11.5L12.5 15.8H10.5C8 15.8 6 14.3 6 12.5Z" fill="#0d1117"/>
-          <!-- Spark / Forge Accent -->
-          <path d="M17.5 6.5L18.3 8.4L20.2 9.2L18.3 10L17.5 11.9L16.7 10L14.8 9.2L16.7 8.4L17.5 6.5Z" fill="#f78166"/>
+        <svg height="28" width="28" viewBox="0 0 32 32" fill="none">
+          <circle cx="16" cy="16" r="15" fill="currentColor" />
+          <path d="M6 12.5H11V11H24.5V13.8C24.5 14.9 23.6 15.8 22.5 15.8H20.5L21.5 19.5H23.5V22H9.5V19.5H11.5L12.5 15.8H10.5C8 15.8 6 14.3 6 12.5Z" class="anvil-body"/>
+          <path d="M17.5 6.5L18.3 8.4L20.2 9.2L18.3 10L17.5 11.9L16.7 10L14.8 9.2L16.7 8.4L17.5 6.5Z" fill="#fd8c73"/>
         </svg>
         <span>GitForge</span>
       </button>
 
-      <div class="gh-search-wrap">
-        <svg class="gh-search-icon" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M10.68 11.74a6 6 0 0 1-7.922-8.982 6 6 0 0 1 8.982 7.922l3.04 3.04a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215ZM11.5 7a4.499 4.499 0 1 0-8.997 0A4.499 4.499 0 0 0 11.5 7Z"></path></svg>
-        <input id="search-input" name="gf-repo-search" autocomplete="off" oninput="filterRepos()" class="gh-search" placeholder="Search repositories or users..." />
-      </div>
+      <form onsubmit="event.preventDefault(); navigateTo('search?q=' + encodeURIComponent(document.getElementById('search-input').value));" class="gh-search-wrap">
+        <input id="search-input" name="gf-global-search" autocomplete="off" oninput="filterRepos()" class="gh-search" placeholder="Search repos, code, issues, @users (Enter)..." />
+      </form>
+
+      <nav class="gh-top-links">
+        <a href="#gists">Gists</a>
+        <a href="#orgs">Organizations</a>
+      </nav>
     </div>
-    <div id="nav-user" class="gh-header-right"></div>
+
+    <div class="gh-header-right">
+      <button onclick="toggleTheme()" id="theme-toggle-btn" class="gh-btn gh-btn-sm" title="Switch Light/Dark Theme">🌙 Dark</button>
+      <div id="nav-user" class="gh-header-right"></div>
+    </div>
   </header>
 
   <!-- Auth View -->
   <main id="auth-view" class="gh-auth-container">
-    <div class="gh-auth-logo">
-      <svg height="48" width="48" viewBox="0 0 32 32" fill="none">
-        <circle cx="16" cy="16" r="15" fill="#ffffff" />
-        <path d="M6 12.5H11V11H24.5V13.8C24.5 14.9 23.6 15.8 22.5 15.8H20.5L21.5 19.5H23.5V22H9.5V19.5H11.5L12.5 15.8H10.5C8 15.8 6 14.3 6 12.5Z" fill="#0d1117"/>
-        <path d="M17.5 6.5L18.3 8.4L20.2 9.2L18.3 10L17.5 11.9L16.7 10L14.8 9.2L16.7 8.4L17.5 6.5Z" fill="#f78166"/>
-      </svg>
-    </div>
     <h1 id="auth-title" class="gh-auth-heading">Sign in to GitForge</h1>
     <div class="gh-auth-card">
       <p class="gh-muted" style="margin-bottom:14px;">Your email stays private. Others only see your @username.</p>
-
       <div id="username-field-wrap" class="hidden">
         <label class="gh-label">Username (public handle)</label>
         <input id="auth-username" type="text" placeholder="torvalds" class="gh-input" />
       </div>
-
       <label class="gh-label">Email address (private)</label>
       <input id="auth-email" type="email" placeholder="you@example.com" class="gh-input" />
-
       <label class="gh-label">Password (min 6 characters)</label>
       <input id="auth-pass" type="password" placeholder="••••••••" class="gh-input" />
-
       <div class="gh-btn-row">
-        <button id="btn-signin" onclick="handleSignIn()" class="gh-btn gh-btn-primary" style="flex:1;">Sign in</button>
-        <button id="btn-signup" onclick="handleSignUp()" class="gh-btn" style="flex:1;">Create account</button>
+        <button onclick="handleSignIn()" class="gh-btn gh-btn-primary" style="flex:1;">Sign in</button>
+        <button onclick="handleSignUp()" class="gh-btn" style="flex:1;">Create account</button>
       </div>
       <p style="margin-top:14px; font-size:12px; text-align:center;">
         <a href="#" onclick="toggleAuthMode(event)" id="auth-toggle-link">New to GitForge? Pick a username &amp; sign up →</a>
@@ -72,18 +70,18 @@
   <!-- Main Workspace -->
   <main id="app-view" class="gh-layout hidden">
     <aside class="gh-sidebar">
-      <div class="gh-sidebar-section">
-        <div class="gh-sidebar-title">
-          <span>Top Repositories</span>
-        </div>
-        <ul id="repo-sidebar-list" class="gh-repo-list"></ul>
+      <div class="gh-sidebar-title">
+        <span>Top Repositories</span>
       </div>
+      <ul id="repo-sidebar-list" class="gh-repo-list"></ul>
 
       <div class="gh-card" style="margin-top:16px;">
         <div class="gh-card-header">New repository</div>
         <div class="gh-card-body">
+          <select id="new-repo-owner" class="gh-input" title="Owner (Personal or Organization)"></select>
           <input id="new-repo-name" class="gh-input" placeholder="repository-name" />
           <input id="new-repo-desc" class="gh-input" placeholder="Description (optional)" />
+          <input id="new-repo-topics" class="gh-input" placeholder="Topics: js, web, game" />
           <label class="gh-checkbox">
             <input id="new-repo-public" type="checkbox" checked /> Public repository
           </label>
@@ -101,6 +99,7 @@
   <script src="repos.js"></script>
   <script src="files.js"></script>
   <script src="issues.js"></script>
+  <script src="social.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
