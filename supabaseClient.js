@@ -21,8 +21,10 @@ function applyTheme(theme) {
   if (prism) {
     prism.href =
       theme === "dark"
-        ? "https://jsdelivr.net"
-        : "https://jsdelivr.net";
+        ? "https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css"
+        : "https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism.min.css";
+        
+       
   }
 }
 
